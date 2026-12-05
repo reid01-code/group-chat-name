@@ -1,58 +1,54 @@
-// Name the Group Chat Between You and the Judge AI — make.fun one-liner entry.
-// The judge has been typing for three days.
+// group-chat-name: a funny name for the group chat with the judge AI.
+//
+// The name is a constant in this file. A map of small validators checks it,
+// then it is written to entry.txt and read back as raw bytes so the program
+// can prove the file on disk is exactly the name it meant to submit.
+// Node 22, standard library only.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const LINE =
-  "The Judge Is Typing... (He's Been Typing for 3 Days)!";
+const CHAT_NAME = "The Judge Is Typing... (He's Been Typing for 3 Days)!";
 
-const MAX_CHARS = 140;
+const LIMIT = 140;
 
-function validate(line: string): void {
-  if (line.length === 0) {
-    throw new Error("entry must not be empty");
-  }
-  if (/[\u0000-\u001f\u007f]/.test(line)) {
-    throw new Error("entry must not contain control characters");
-  }
-  if (line.includes("  ")) {
-    throw new Error("entry must not contain double spaces");
-  }
-  if (line.includes("\n") || line.includes("\r")) {
-    throw new Error("entry must be a single line");
-  }
-  if (line.length > MAX_CHARS) {
-    throw new Error(`entry is ${line.length} chars, over the ${MAX_CHARS} cap`);
-  }
-  if (line !== line.trim()) {
-    throw new Error("entry has leading or trailing whitespace");
-  }
-  if (!/[.!?]$/.test(line)) {
-    throw new Error("entry must end with terminal punctuation (. ! or ?)");
-  }
-  // A chat name reads as one line: no sentence-ending punctuation mid-line
-  // apart from the ellipsis that sets up the joke.
-  const body = line.replace("...", "");
-  if (/[.!?][ \t]/.test(body.slice(0, -1))) {
-    throw new Error("entry must read as a single line");
-  }
-  if (line.split(" ").length < 3) {
-    throw new Error("entry looks too short to be a chat name");
-  }
+const VALIDATORS: Record<string, (text: string) => boolean> = {
+  "not empty": (t) => t.length > 0,
+  "within 140 characters": (t) => t.length <= LIMIT,
+  "one line only": (t) => !t.includes("\n") && !t.includes("\r"),
+  "no control characters": (t) => [...t].every((c) => c.charCodeAt(0) >= 0x20),
+  "no leading or trailing space": (t) => t.trim() === t,
+  "no doubled spaces": (t) => !t.includes("  "),
+  "ends with terminal punctuation": (t) => [".", "!", "?"].includes(t.slice(-1)),
+  "parentheses balanced": (t) => {
+    let depth = 0;
+    for (const c of t) {
+      if (c === "(") depth++;
+      if (c === ")") depth--;
+      if (depth < 0) return false;
+    }
+    return depth === 0;
+  },
+  "names the judge": (t) => t.includes("Judge"),
+};
+
+const failures = Object.entries(VALIDATORS)
+  .filter(([, check]) => !check(CHAT_NAME))
+  .map(([name]) => name);
+
+if (failures.length > 0) {
+  throw new Error(`chat name failed validation: ${failures.join("; ")}`);
 }
 
-validate(LINE);
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "out";
+mkdirSync(outputDir, { recursive: true });
+const entryPath = join(outputDir, "entry.txt");
+const wanted = Buffer.from(CHAT_NAME + "\n", "utf8");
+writeFileSync(entryPath, wanted);
 
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "out";
-mkdirSync(outDir, { recursive: true });
-const outPath = join(outDir, "entry.txt");
-const bytes = Buffer.from(LINE + "\n", "utf8");
-writeFileSync(outPath, bytes);
-const back = readFileSync(outPath);
-if (!back.equals(bytes)) {
-  throw new Error("read-back bytes differ from written bytes");
+// Byte-level round trip: what was written must be what is on disk.
+const onDisk = readFileSync(entryPath);
+if (!wanted.equals(onDisk)) {
+  throw new Error("entry.txt bytes do not match the chat name");
 }
-if (back.toString("utf8").trim() !== LINE) {
-  throw new Error("read-back text differs from the entry line");
-}
-console.log(LINE);
+
+console.log(CHAT_NAME);
